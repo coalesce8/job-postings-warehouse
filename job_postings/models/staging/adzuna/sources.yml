@@ -1,8 +1,9 @@
 sources:
   - name: adzuna
     description: Job posting data pulled from the Adzuna job search API.
-    database: raw
-    schema: main            # DuckDB's default
+    # DuckDB: the raw file ATTACHed as `raw` in profiles.yml, default schema.
+    database: "{{ 'raw' if target.type == 'duckdb' else env_var('JOBS_RAW_DATABASE', 'RAW') }}"
+    schema: "{{ 'main' if target.type == 'duckdb' else env_var('JOBS_RAW_SCHEMA', 'ADZUNA') }}"
     tables:
       - name: raw_pull_metadata
         description: One row per Adzuna API pull (one per country per ingestion run), recording the request parameters and response-level stats for that pull.

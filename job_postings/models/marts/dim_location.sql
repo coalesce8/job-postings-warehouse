@@ -12,9 +12,10 @@ final as (
         area_level_4,
         granularity_level,
         lowest_level_name,
-        CONCAT_WS(
-            ' > ', country_name, area_level_2, area_level_3, area_level_4
-        ) as location_path
+        {{ concat_ws_skip_nulls(
+            "' > '",
+            ['country_name', 'area_level_2', 'area_level_3', 'area_level_4']
+        ) }} as location_path
 
     from jobs
 )

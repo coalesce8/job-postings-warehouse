@@ -39,7 +39,7 @@ final as (
         company_key,
         location_key,
         country_code,
-        strftime(posted_at_utc::date, '%Y%m%d')::int as posted_date_key,
+        {{ date_key('cast(posted_at_utc as date)') }} as posted_date_key,
         -- Measure
         salary_min,
         salary_max,
@@ -62,7 +62,8 @@ final as (
         -- Audit
         fetched_at as first_fetched_at,
         times_seen,
-        '{{ run_started_at }}'::timestamp as dbt_updated_at
+        cast('{{ run_started_at }}' as {{ type_naive_timestamp() }})
+            as dbt_updated_at
 
     from first_seen
 )

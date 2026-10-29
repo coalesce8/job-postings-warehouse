@@ -33,7 +33,7 @@ source as (
 parsed as (
     select
         *,
-        from_json(nullif(trim(location_area), ''), '["VARCHAR"]')
+        {{ parse_json_string_array("nullif(trim(location_area), '')") }}
             as location_area_parsed
     from source
 ),
@@ -42,15 +42,20 @@ cleaned as (
     select
         *,
         nullif(trim(company), '') as company_name,
-        nullif(trim(location_area_parsed[1]), '') as country_name,
-        nullif(trim(location_area_parsed[2]), '') as area_level_2,
-        nullif(trim(location_area_parsed[3]), '') as area_level_3,
-        nullif(trim(location_area_parsed[4]), '') as area_level_4,
+        nullif(trim({{ array_element('location_area_parsed', 0) }}), '')
+            as country_name,
+        nullif(trim({{ array_element('location_area_parsed', 1) }}), '')
+            as area_level_2,
+        nullif(trim({{ array_element('location_area_parsed', 2) }}), '')
+            as area_level_3,
+        nullif(trim({{ array_element('location_area_parsed', 3) }}), '')
+            as area_level_4,
         -- Adzuna stamps `created` with a Z but the value is wall-clock time
         -- in the market's own timezone (it runs ahead of the UTC fetch
         -- time). Cast to a naive timestamp so the wall-clock value is kept;
         -- the UTC version is derived below using the seed's timezone.
-        try_cast(nullif(trim(created), '') as timestamp) as posted_at_local
+        try_cast(nullif(trim(created), '') as {{ type_naive_timestamp() }})
+            as posted_at_local
 
     from parsed
 ),
@@ -60,7 +65,7 @@ utc as (
         *,
         -- interpret the local wall-clock time in the market's timezone,
         -- then express it as naive UTC
-        timezone(market_timezone, posted_at_local) at time zone 'UTC'
+        {{ local_to_utc('market_timezone', 'posted_at_local') }}
             as posted_at_utc
     from cleaned
 ),

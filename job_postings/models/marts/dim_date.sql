@@ -16,15 +16,15 @@ with spine as (
 final as (
     select
         date_day::date as full_date,
-        strftime(date_day, '%Y%m%d')::int as date_key,
-        date_part('day', date_day) as day_of_month,
-        date_part('month', date_day) as month_of_year,
-        strftime(date_day, '%B') as month_name,
-        date_part('quarter', date_day) as quarter_of_year,
-        date_part('year', date_day) as year_number,
-        date_part('dow', date_day) as day_of_week,
-        strftime(date_day, '%A') as day_name,
-        date_part('dow', date_day) in (0, 6) as is_weekend
+        {{ date_key('date_day') }} as date_key,
+        extract(day from date_day) as day_of_month,
+        extract(month from date_day) as month_of_year,
+        {{ month_name('date_day') }} as month_name,
+        extract(quarter from date_day) as quarter_of_year,
+        extract(year from date_day) as year_number,
+        {{ day_of_week('date_day') }} as day_of_week,
+        {{ day_name('date_day') }} as day_name,
+        {{ day_of_week('date_day') }} in (0, 6) as is_weekend
     from spine
 )
 
