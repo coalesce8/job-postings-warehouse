@@ -8,3 +8,14 @@ job_postings:              # must match profile: from step 1
         - path: "{{ env_var('JOBS_RAW_DB_PATH') }}"
           alias: raw
           read_only: true
+    snowflake:
+      type: snowflake
+      # Defaults match snowflake/setup.sql; key-pair auth, no password.
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'WDMRUBA-AS53498') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'DBT_SVC') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', env_var('HOME') ~ '/.snowflake/dbt_rsa_key.p8') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'TRANSFORMING') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'ANALYTICS') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'ANALYTICS') }}"
+      threads: 4
