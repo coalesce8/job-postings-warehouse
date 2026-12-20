@@ -19,7 +19,7 @@ import json
 import logging
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -124,7 +124,7 @@ def insert_metadata(con, pull_id, pull_date, envelope, source_file, received, un
         str(source_file),
         # Naive UTC: a tz-aware value would be cast to TIMESTAMP in the
         # session's local TimeZone, silently storing local time.
-        datetime.now(timezone.utc).replace(tzinfo=None),
+        datetime.now(UTC).replace(tzinfo=None),
         received,
         unique,
     ])

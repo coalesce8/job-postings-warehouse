@@ -17,7 +17,7 @@ import json
 import logging
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dates import parse_date
@@ -57,7 +57,7 @@ def check_file(path, pull_date):
     else:
         if ts.tzinfo is None:
             problems.append(f"{path.name}: fetched_at has no timezone: {fetched_at!r}")
-        elif ts.astimezone(timezone.utc).date() != pull_date:
+        elif ts.astimezone(UTC).date() != pull_date:
             problems.append(f"{path.name}: fetched_at {fetched_at} is not on {pull_date} (UTC)")
     return problems
 

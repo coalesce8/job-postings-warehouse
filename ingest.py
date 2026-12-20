@@ -34,7 +34,7 @@ import math
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -114,7 +114,7 @@ def fetch_page(country, page, auth):
 
 def fetch_jobs(country, auth):
     """Fetch up to MAX_PAGES of results for a country and return the envelope."""
-    fetched_at = datetime.now(timezone.utc)
+    fetched_at = datetime.now(UTC)
 
     data = fetch_page(country, 1, auth)
     count = data.get("count", 0)

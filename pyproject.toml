@@ -21,7 +21,21 @@ dev = [
     "matplotlib>=3.11.1",
     "pytz>=2026.2",
     "seaborn>=0.13.2",
+]
+lint = [
+    "ruff>=0.17.8",
     "sqlfluff>=4.2.2",
     "sqlfluff-templater-dbt>=4.2.2",
 ]
 
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+# Pyflakes + pycodestyle errors, import order, pyupgrade, bugbear.
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv]
+# Local `uv sync` installs both; CI installs only lint.
+default-groups = ["dev", "lint"]
