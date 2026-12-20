@@ -85,8 +85,9 @@ location_features as (
 keys as (
     select
         *,
-        {{ dbt_utils.generate_surrogate_key(['country_name', 'area_level_2', 'area_level_3', 'area_level_4']) }}
-            as location_key
+        {{ dbt_utils.generate_surrogate_key([
+            'country_name', 'area_level_2', 'area_level_3', 'area_level_4'
+        ]) }} as location_key
     from location_features
 ),
 
