@@ -1,0 +1,84 @@
+# Lint the Python and SQL, then load a small fixture and run dbt build on it.
+#
+# Fixture: two committed pull dates, checked out sparsely so CI doesn't
+# download all of data/raw. 2026-10-28 includes a pull with duplicate job IDs.
+# Fixed dates keep runs comparable; bump them if the raw format changes.
+#
+# Skips commits that only add raw data (the daily pull), to save minutes.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "data/raw/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  JOBS_RAW_DATA_DIR: ${{ github.workspace }}/data/raw
+  JOBS_RAW_DB_PATH: ${{ github.workspace }}/ci/jobs_raw.duckdb
+  JOBS_ANALYTICS_DB_PATH: ${{ github.workspace }}/ci/jobs_analytics.duckdb
+  FIXTURE_DATES: "2026-10-28 2026-10-29"
+  # Keep `uv run` from re-syncing to the default groups (dev includes Jupyter).
+  UV_NO_SYNC: "1"
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/raw/*
+            /data/raw/2026-10-28/
+            /data/raw/2026-10-29/
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --no-default-groups --group lint
+
+      - name: Ruff
+        run: uv run ruff check --output-format github .
+
+      - name: Check and load fixture
+        run: |
+          mkdir -p ci
+          for d in $FIXTURE_DATES; do uv run python check_raw.py --date "$d"; done
+          uv run python load.py
+
+      - name: dbt deps
+        working-directory: job_postings
+        run: uv run dbt deps
+
+      # The dbt templater compiles the models, so it needs the fixture loaded.
+      - name: SQLFluff
+        working-directory: job_postings
+        run: uv run sqlfluff lint models tests macros --format github-annotation-native
+
+      - name: dbt build
+        working-directory: job_postings
+        run: uv run dbt build
+
+      - name: Upload dbt artifacts on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-logs-${{ github.run_id }}
+          path: |
+            job_postings/logs
+            job_postings/target/run_results.json
+          if-no-files-found: ignore
