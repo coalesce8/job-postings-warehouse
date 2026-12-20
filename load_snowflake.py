@@ -37,7 +37,9 @@ TABLES = {
         total_count         INTEGER,
         mean_salary         FLOAT,
         source_file         VARCHAR,
-        loaded_at           TIMESTAMP_NTZ
+        loaded_at           TIMESTAMP_NTZ,
+        results_received    INTEGER,
+        results_unique      INTEGER
     """,
     "raw_jobs": """
         pull_id              VARCHAR,
@@ -60,6 +62,11 @@ TABLES = {
         redirect_url         VARCHAR
     """,
 }
+
+ADDED_COLUMNS = [
+    ("raw_pull_metadata", "results_received", "INTEGER"),
+    ("raw_pull_metadata", "results_unique", "INTEGER"),
+]
 
 
 def require_env(name):
@@ -92,6 +99,11 @@ def load_table(duck, sf, table, workdir):
 
     cur = sf.cursor()
     cur.execute(f"CREATE TABLE IF NOT EXISTS {table} ({TABLES[table]})")
+    # Tables created before these columns existed: MATCH_BY_COLUMN_NAME would
+    # silently drop Parquet columns the table doesn't have.
+    for t, column, data_type in ADDED_COLUMNS:
+        if t == table:
+            cur.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {data_type}")
     cur.execute(f"PUT 'file://{parquet}' @%{table} OVERWRITE = TRUE")
     try:
         cur.execute("BEGIN")

@@ -58,6 +58,12 @@ sources:
             description: Timestamp (UTC) the pull was loaded into the raw database.
             data_tests:
               - not_null
+          - name: results_received
+            data_type: integer
+            description: Number of jobs in the pull's JSON file, duplicates included. Null for pulls loaded before this column existed; reload the date with `load.py --date` to fill it.
+          - name: results_unique
+            data_type: integer
+            description: Number of distinct job IDs in the pull, i.e. its rows in `raw_jobs`. Paging a date-sorted result set while new postings arrive returns some jobs twice and skips as many, so `results_received - results_unique` also estimates the jobs missed.
       - name: raw_jobs
         description: Raw job postings as returned by the Adzuna search API, one row per job per pull. The same job can reappear across pulls, so job_id alone is not unique.
         data_tests:

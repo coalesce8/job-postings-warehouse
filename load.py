@@ -53,9 +53,15 @@ def get_db(path):
             total_count         INTEGER,              -- Adzuna's `count` for this query
             mean_salary         DOUBLE,               -- Adzuna's `mean` for this query
             source_file         VARCHAR,
-            loaded_at           TIMESTAMP
+            loaded_at           TIMESTAMP,
+            results_received    INTEGER,              -- jobs in the file, duplicates included
+            results_unique      INTEGER               -- distinct job IDs, i.e. rows in raw_jobs
         )
     """)
+    # Databases created before these columns existed. Old rows stay NULL until
+    # their date is reloaded with --date.
+    for column in ("results_received", "results_unique"):
+        con.execute(f"ALTER TABLE raw_pull_metadata ADD COLUMN IF NOT EXISTS {column} INTEGER")
     con.execute("""
         CREATE TABLE IF NOT EXISTS raw_jobs (
             pull_id              VARCHAR,
@@ -95,13 +101,14 @@ def loaded_pull_ids(con):
     return {row[0] for row in con.execute("SELECT pull_id FROM raw_pull_metadata").fetchall()}
 
 
-def insert_metadata(con, pull_id, pull_date, envelope, source_file):
+def insert_metadata(con, pull_id, pull_date, envelope, source_file, received, unique):
     params = envelope.get("params", {})
     con.execute("""
         INSERT INTO raw_pull_metadata (
             pull_id, pull_date, fetched_at, country_code, max_days_old, sort_by, search_params,
-            max_pages, pages_with_results, total_count, mean_salary, source_file, loaded_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            max_pages, pages_with_results, total_count, mean_salary, source_file, loaded_at,
+            results_received, results_unique
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, [
         pull_id,
         pull_date,
@@ -115,7 +122,11 @@ def insert_metadata(con, pull_id, pull_date, envelope, source_file):
         envelope.get("count"),
         envelope.get("mean"),
         str(source_file),
-        datetime.now(timezone.utc),
+        # Naive UTC: a tz-aware value would be cast to TIMESTAMP in the
+        # session's local TimeZone, silently storing local time.
+        datetime.now(timezone.utc).replace(tzinfo=None),
+        received,
+        unique,
     ])
 
 
@@ -160,27 +171,40 @@ def insert_jobs(con, pull_id, jobs):
 
 
 def insert_file(con, path):
-    """Insert one envelope, in the caller's transaction; returns the number of jobs."""
+    """Insert one envelope, in the caller's transaction; returns (received, unique) job counts."""
     with path.open("r", encoding="utf-8") as f:
         envelope = json.load(f)
 
     pull_id = pull_id_for(path)
     jobs = envelope.get("results", [])
-    insert_metadata(con, pull_id, pull_date_for(path), envelope, path)
+    # Paging a date-sorted result set while new postings arrive shifts results
+    # across page boundaries: some jobs come back twice and as many are skipped.
+    # ON CONFLICT DO NOTHING keeps one copy, so count what is actually stored.
+    received = len(jobs)
+    unique = len({job.get("id") for job in jobs})
+    insert_metadata(con, pull_id, pull_date_for(path), envelope, path, received, unique)
     insert_jobs(con, pull_id, jobs)
-    return len(jobs)
+    return received, unique
+
+
+def log_loaded(received, unique):
+    if received == unique:
+        log.info("Loaded %d jobs", unique)
+    else:
+        log.info("Loaded %d jobs (%d received, %d duplicate IDs dropped)",
+                 unique, received, received - unique)
 
 
 def load_file(con, path):
-    """Load one envelope atomically; returns the number of jobs in the file."""
+    """Load one envelope atomically; returns (received, unique) job counts."""
     con.begin()
     try:
-        n = insert_file(con, path)
+        counts = insert_file(con, path)
         con.commit()
     except Exception:
         con.rollback()
         raise
-    return n
+    return counts
 
 
 def load_date(con, raw_dir, pull_date):
@@ -206,7 +230,7 @@ def load_date(con, raw_dir, pull_date):
 
         for path in paths:
             log.info("Loading %s ...", path)
-            log.info("Loaded %d jobs", insert_file(con, path))
+            log_loaded(*insert_file(con, path))
         con.commit()
     except BaseException:
         con.rollback()
@@ -223,12 +247,12 @@ def load_all(con, raw_dir):
             continue
         log.info("Loading %s ...", path)
         try:
-            n = load_file(con, path)
+            counts = load_file(con, path)
         except (json.JSONDecodeError, KeyError, ValueError, duckdb.Error) as e:
             log.error("Failed to load %s: %r", path, e)
             failed.append(path)
             continue
-        log.info("Loaded %d jobs", n)
+        log_loaded(*counts)
     return failed
 
 
