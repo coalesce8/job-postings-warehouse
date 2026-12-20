@@ -5,8 +5,10 @@ the Snowflake table's stage and reloads the table in one transaction: a failed
 load leaves the previous contents in place. Ends by checking that the row counts
 on both sides match.
 
-Connection settings default to the objects created by ``snowflake/setup.sql``
-and can be overridden with the same ``SNOWFLAKE_*`` variables as the dbt profile.
+Connects as LOADER_SVC, which can write RAW.ADZUNA and nothing else. Settings
+default to the objects created by ``snowflake/setup.sql``; the user, role and key
+have their own ``SNOWFLAKE_LOADER_*`` variables so the dbt profile's
+``SNOWFLAKE_*`` ones can't switch the loader to the dbt user.
 """
 
 import logging
@@ -71,11 +73,12 @@ def connect_snowflake():
     env = os.environ.get
     return snowflake.connector.connect(
         account=env("SNOWFLAKE_ACCOUNT", "WDMRUBA-AS53498"),
-        user=env("SNOWFLAKE_USER", "DBT_SVC"),
+        user=env("SNOWFLAKE_LOADER_USER", "LOADER_SVC"),
         private_key_file=env(
-            "SNOWFLAKE_PRIVATE_KEY_PATH", str(Path.home() / ".snowflake" / "dbt_rsa_key.p8")
+            "SNOWFLAKE_LOADER_PRIVATE_KEY_PATH",
+            str(Path.home() / ".snowflake" / "loader_rsa_key.p8"),
         ),
-        role=env("SNOWFLAKE_ROLE", "TRANSFORMER"),
+        role=env("SNOWFLAKE_LOADER_ROLE", "LOADER"),
         warehouse=env("SNOWFLAKE_WAREHOUSE", "TRANSFORMING"),
         database=env("JOBS_RAW_DATABASE", "RAW"),
         schema=env("JOBS_RAW_SCHEMA", "ADZUNA"),
